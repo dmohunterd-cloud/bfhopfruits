@@ -218,7 +218,19 @@ end
 
 RunService.Stepped:Connect(function(_, delta)
 	local root = GetRoot()
-	if not root or not destination then return end
+	if not root then return end
+	local hover = root:FindFirstChild("HopperHover")
+	if not destination then
+		if hover then hover:Destroy() end
+		return
+	end
+	if not hover then
+		hover = Instance.new("BodyVelocity")
+		hover.Name = "HopperHover"
+		hover.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+		hover.Velocity = Vector3.zero
+		hover.Parent = root
+	end
 	for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
 		if part:IsA("BasePart") then part.CanCollide = false end
 	end
@@ -305,12 +317,16 @@ local function MobsNear(position)
 end
 
 local function KillMobs(center)
+	local target
 	while Config.AutoGiftBoxes do
 		local mobs = MobsNear(center)
 		if #mobs == 0 then return end
 		SetStatus("Killing " .. #mobs .. " mob(s)")
 		if GetRoot() then
-			destination = mobs[1].HumanoidRootPart.Position + Vector3.new(0, HEIGHT, 0)
+			if not table.find(mobs, target) then
+				target = mobs[1]
+			end
+			destination = target.HumanoidRootPart.Position + Vector3.new(0, HEIGHT, 0)
 			pcall(Hit, mobs)
 		end
 		task.wait(0.15)
@@ -333,9 +349,11 @@ local function NextBox()
 end
 
 local function OpenBox(box)
-	local position = box:GetPivot().Position
+	local center, size = box:GetBoundingBox()
+	local position = center.Position
+	local spot = position + Vector3.new(0, size.Y / 2 + 1, 0)
 	SetStatus("Going to gift box")
-	MoveTo(position + Vector3.new(0, 2, 3))
+	MoveTo(spot)
 
 	SetStatus("Hitting gift box")
 	local start = os.clock()
@@ -343,7 +361,7 @@ local function OpenBox(box)
 		local root = GetRoot()
 		if root then
 			EquipMelee()
-			root.CFrame = CFrame.lookAt(root.Position, Vector3.new(position.X, root.Position.Y, position.Z))
+			destination = spot
 			Click()
 		end
 		task.wait(0.25)
