@@ -21,6 +21,24 @@ local Config = {
 	FreeSlots = 3,
 }
 
+local SETTINGS_FILE = "fruit_hopper_settings.json"
+
+pcall(function()
+	local saved = HttpService:JSONDecode(readfile(SETTINGS_FILE))
+	for key, value in pairs(saved) do
+		if type(value) == type(Config[key]) then
+			Config[key] = value
+		end
+	end
+end)
+
+local function Set(key, value)
+	Config[key] = value
+	pcall(function()
+		writefile(SETTINGS_FILE, HttpService:JSONEncode(Config))
+	end)
+end
+
 local visited = { [game.JobId] = true }
 local hopping = false
 local Stats = { collected = 0, stored = 0 }
@@ -197,28 +215,28 @@ StatsLabel = Tab:CreateLabel("Fruits: 0  |  Stored: 0")
 
 Tab:CreateToggle({
 	Name = "Auto Fruit Hop",
-	CurrentValue = true,
-	Callback = function(v) Config.AutoFruitHop = v end,
+	CurrentValue = Config.AutoFruitHop,
+	Callback = function(v) Set("AutoFruitHop", v) end,
 })
 
 Tab:CreateToggle({
 	Name = "Auto Store",
-	CurrentValue = true,
-	Callback = function(v) Config.AutoStore = v end,
+	CurrentValue = Config.AutoStore,
+	Callback = function(v) Set("AutoStore", v) end,
 })
 
 Tab:CreateToggle({
 	Name = "Auto Join Team",
-	CurrentValue = true,
-	Callback = function(v) Config.AutoJoinTeam = v end,
+	CurrentValue = Config.AutoJoinTeam,
+	Callback = function(v) Set("AutoJoinTeam", v) end,
 })
 
 Tab:CreateDropdown({
 	Name = "Team",
 	Options = { "Pirates", "Marines" },
-	CurrentOption = "Pirates",
+	CurrentOption = { Config.Team },
 	Callback = function(option)
-		Config.Team = type(option) == "table" and option[1] or option
+		Set("Team", type(option) == "table" and option[1] or option)
 		JoinTeam()
 	end,
 })
@@ -228,16 +246,16 @@ Tab:CreateSlider({
 	Range = { 2, 15 },
 	Increment = 1,
 	Suffix = "s",
-	CurrentValue = 2,
-	Callback = function(v) Config.WaitBeforeHop = v end,
+	CurrentValue = Config.WaitBeforeHop,
+	Callback = function(v) Set("WaitBeforeHop", v) end,
 })
 
 Tab:CreateSlider({
 	Name = "Minimum Free Slots",
 	Range = { 1, 8 },
 	Increment = 1,
-	CurrentValue = 3,
-	Callback = function(v) Config.FreeSlots = v end,
+	CurrentValue = Config.FreeSlots,
+	Callback = function(v) Set("FreeSlots", v) end,
 })
 
 Tab:CreateButton({
