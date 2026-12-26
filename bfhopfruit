@@ -17,7 +17,7 @@ local Config = {
 	AutoStore = true,
 	AutoJoinTeam = true,
 	Team = "Pirates",
-	WaitBeforeHop = 2,
+	WaitBeforeHop = 4,
 	FreeSlots = 3,
 }
 
