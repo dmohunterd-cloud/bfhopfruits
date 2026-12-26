@@ -204,7 +204,7 @@ local function Hop()
 end
 
 local RunService = game:GetService("RunService")
-local SPEED, HEIGHT = 200, 20
+local SPEED, HEIGHT = 180, 20
 local destination
 local done = {}
 
