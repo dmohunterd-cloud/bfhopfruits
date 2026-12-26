@@ -19,6 +19,7 @@ local Config = {
 	Team = "Pirates",
 	WaitBeforeHop = 4,
 	FreeSlots = 3,
+	AutoGiftBoxes = false,
 }
 
 local SETTINGS_FILE = "fruit_hopper_settings.json"
@@ -202,6 +203,157 @@ local function Hop()
 	hopping = false
 end
 
+local RunService = game:GetService("RunService")
+local SPEED, HEIGHT = 200, 20
+local destination
+local done = {}
+
+local function GetRoot()
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.Health > 0 then
+		return character:FindFirstChild("HumanoidRootPart")
+	end
+end
+
+RunService.Stepped:Connect(function(_, delta)
+	local root = GetRoot()
+	if not root or not destination then return end
+	for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+		if part:IsA("BasePart") then part.CanCollide = false end
+	end
+	local offset = destination - root.Position
+	local position = destination
+	if offset.Magnitude > SPEED * delta then
+		position = root.Position + offset.Unit * SPEED * delta
+	end
+	root.CFrame = CFrame.new(position) * root.CFrame.Rotation
+	root.AssemblyLinearVelocity = Vector3.zero
+end)
+
+local function MoveTo(position)
+	destination = position
+	local start = os.clock()
+	while Config.AutoGiftBoxes and GetRoot() and (GetRoot().Position - position).Magnitude > 3 and os.clock() - start < 60 do
+		task.wait()
+	end
+end
+
+local function Hit(models)
+	local root = GetRoot()
+	if not root then return end
+	local character = LocalPlayer.Character
+	for _, tool in ipairs(LocalPlayer.Backpack:GetChildren()) do
+		if tool:IsA("Tool") and tool.ToolTip == "Melee" then
+			character.Humanoid:EquipTool(tool)
+			break
+		end
+	end
+	local tool = character:FindFirstChildOfClass("Tool")
+	if tool then tool:Activate() end
+
+	local hits, head = {}, nil
+	for _, model in ipairs(models) do
+		local part = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart", true)
+		if part and (part.Position - root.Position).Magnitude < 60 then
+			head = head or model:FindFirstChild("Head") or part
+			table.insert(hits, { model, part })
+		end
+	end
+	if head then
+		local net = ReplicatedStorage.Modules.Net
+		net["RE/RegisterAttack"]:FireServer(0.4)
+		net["RE/RegisterHit"]:FireServer(head, hits)
+	end
+end
+
+local function Click()
+	local view = workspace.CurrentCamera.ViewportSize
+	local x, y = view.X * 0.85, view.Y * 0.5
+	local ok = pcall(function()
+		local input = game:GetService("VirtualInputManager")
+		input:SendMouseButtonEvent(x, y, 0, true, game, 0)
+		task.wait(0.05)
+		input:SendMouseButtonEvent(x, y, 0, false, game, 0)
+	end)
+	if not ok and mouse1click then
+		mouse1click()
+	end
+end
+
+local function EquipMelee()
+	local character = LocalPlayer.Character
+	for _, tool in ipairs(LocalPlayer.Backpack:GetChildren()) do
+		if tool:IsA("Tool") and tool.ToolTip == "Melee" then
+			character.Humanoid:EquipTool(tool)
+			return
+		end
+	end
+end
+
+local function MobsNear(position)
+	local list = {}
+	local enemies = workspace:FindFirstChild("Enemies")
+	for _, mob in ipairs(enemies and enemies:GetChildren() or {}) do
+		local humanoid = mob:FindFirstChildOfClass("Humanoid")
+		local part = mob:FindFirstChild("HumanoidRootPart")
+		if humanoid and part and humanoid.Health > 0 and (part.Position - position).Magnitude < 70 then
+			table.insert(list, mob)
+		end
+	end
+	return list
+end
+
+local function KillMobs(center)
+	while Config.AutoGiftBoxes do
+		local mobs = MobsNear(center)
+		if #mobs == 0 then return end
+		SetStatus("Killing " .. #mobs .. " mob(s)")
+		if GetRoot() then
+			destination = mobs[1].HumanoidRootPart.Position + Vector3.new(0, HEIGHT, 0)
+			pcall(Hit, mobs)
+		end
+		task.wait(0.15)
+	end
+end
+
+local function NextBox()
+	local folder = workspace:FindFirstChild("ChristmasGiftBoxes")
+	local root = GetRoot()
+	local best, bestDistance
+	for _, box in ipairs(folder and root and folder:GetChildren() or {}) do
+		if not done[box] then
+			local distance = (box:GetPivot().Position - root.Position).Magnitude
+			if not best or distance < bestDistance then
+				best, bestDistance = box, distance
+			end
+		end
+	end
+	return best
+end
+
+local function OpenBox(box)
+	local position = box:GetPivot().Position
+	SetStatus("Going to gift box")
+	MoveTo(position + Vector3.new(0, 2, 3))
+
+	SetStatus("Hitting gift box")
+	local start = os.clock()
+	while Config.AutoGiftBoxes and box.Parent and #MobsNear(position) == 0 and os.clock() - start < 6 do
+		local root = GetRoot()
+		if root then
+			EquipMelee()
+			root.CFrame = CFrame.lookAt(root.Position, Vector3.new(position.X, root.Position.Y, position.Z))
+			Click()
+		end
+		task.wait(0.25)
+	end
+
+	task.wait(1)
+	KillMobs(position)
+	done[box] = true
+end
+
 local Window = Rayfield:CreateWindow({
 	Name = "Fruit Hopper",
 	LoadingTitle = "Fruit Hopper",
@@ -209,7 +361,7 @@ local Window = Rayfield:CreateWindow({
 	Theme = "Amethyst",
 })
 
-local Tab = Window:CreateTab("Main", 4483362458)
+local Tab = Window:CreateTab("Fruit Hop", 4483362458)
 StatusLabel = Tab:CreateLabel("Status: Starting...")
 StatsLabel = Tab:CreateLabel("Fruits: 0  |  Stored: 0")
 
@@ -268,6 +420,17 @@ Tab:CreateButton({
 	end,
 })
 
+local ChristmasTab = Window:CreateTab("Christmas Event", 4483362458)
+
+ChristmasTab:CreateToggle({
+	Name = "Auto Gift Boxes",
+	CurrentValue = Config.AutoGiftBoxes,
+	Callback = function(v)
+		Set("AutoGiftBoxes", v)
+		if not v then destination = nil end
+	end,
+})
+
 task.spawn(function()
 	while Config.AutoJoinTeam and (not LocalPlayer.Team or LocalPlayer.Team.Name ~= Config.Team) do
 		SetStatus("Joining " .. Config.Team .. "...")
@@ -282,7 +445,7 @@ task.spawn(function()
 
 	while task.wait(0.5) do
 		local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if Config.AutoFruitHop and not hopping and root then
+		if (Config.AutoFruitHop or Config.AutoGiftBoxes) and not hopping and root then
 			local fruits = FindFruits()
 			if #fruits > 0 then
 				Notify(#fruits .. " fruit(s) found")
@@ -306,6 +469,13 @@ task.spawn(function()
 			end
 
 			StoreFruits()
+
+			while Config.AutoGiftBoxes do
+				local box = NextBox()
+				if not box then break end
+				OpenBox(box)
+			end
+			destination = nil
 
 			for i = Config.WaitBeforeHop, 1, -1 do
 				if not Config.AutoFruitHop or hopping then break end
