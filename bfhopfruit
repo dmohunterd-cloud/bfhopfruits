@@ -1,0 +1,411 @@
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
+local CommF = Remotes and Remotes:FindFirstChild("CommF_")
+
+-- ================= CONFIG =================
+local Config = {
+	AutoFruitHop = true,
+	AutoStore = true,
+	AutoJoinTeam = true,
+	Team = "Pirates", -- "Pirates" ou "Marines"
+	WaitBeforeHop = 5,
+	PlacesLibres = 3,
+}
+
+-- Mets ici le lien RAW de ton script (GitHub / Pastebin) pour l'auto-execute après chaque hop
+local SCRIPT_URL = ""
+
+local visites = { [game.JobId] = true }
+local enCours = false
+local Stats = { collected = 0, stored = 0, hops = 0 }
+
+-- Navigateur de serveurs Blox Fruits (évite l'erreur 773)
+local navigateur = ReplicatedStorage:WaitForChild("__ServerBrowser", 10)
+
+local StatusLbl, StatsLbl
+
+local function SetStatus(txt)
+	if StatusLbl then
+		pcall(function() StatusLbl:Set("Statut : " .. tostring(txt)) end)
+	end
+end
+
+local function UpdateStatsUI()
+	if StatsLbl then
+		pcall(function()
+			StatsLbl:Set(string.format("Fruits : %d  |  Stored : %d  |  Hops : %d", Stats.collected, Stats.stored, Stats.hops))
+		end)
+	end
+end
+
+local function QueueSelf()
+	local q = (syn and syn.queue_on_teleport) or queue_on_teleport or (fluxus and fluxus.queue_on_teleport)
+	if not q or SCRIPT_URL == "" then return end
+	pcall(function()
+		q(('loadstring(game:HttpGet("%s"))()'):format(SCRIPT_URL))
+	end)
+end
+
+local function ResetScreenIfBlack()
+	pcall(function()
+		local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		local main = gui and gui:FindFirstChild("Main")
+		if main and main:FindFirstChild("Blackscreen") then
+			main.Blackscreen.Visible = false
+		end
+	end)
+end
+
+local function JoinSelectedTeam()
+	if not Config.AutoJoinTeam or not CommF then return end
+	local currentTeam = LocalPlayer.Team and LocalPlayer.Team.Name or ""
+	if currentTeam == Config.Team then return end
+
+	pcall(function()
+		CommF:InvokeServer("SetTeam", Config.Team)
+	end)
+
+	task.wait(0.4)
+	local gui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local mainGui = gui and gui:FindFirstChild("Main")
+	local chooseTeam = mainGui and mainGui:FindFirstChild("ChooseTeam")
+	if chooseTeam and chooseTeam.Visible then
+		local btn = chooseTeam:FindFirstChild("Container")
+			and chooseTeam.Container:FindFirstChild(Config.Team)
+			and chooseTeam.Container[Config.Team]:FindFirstChild("Frame")
+			and chooseTeam.Container[Config.Team].Frame:FindFirstChild("TextButton")
+		if btn and typeof(firesignal) == "function" then
+			pcall(function() firesignal(btn.Activated) end)
+			pcall(function() firesignal(btn.MouseButton1Click) end)
+		end
+	end
+end
+
+local function IsFruitObject(obj)
+	if obj:IsA("Tool") and obj:FindFirstChild("Handle") then
+		return true
+	end
+	if obj:IsA("Model") and obj.Name:lower():find("fruit") and obj:FindFirstChildWhichIsA("BasePart") then
+		return true
+	end
+	return false
+end
+
+local function FindFruits()
+	local fruits = {}
+	for _, obj in ipairs(Workspace:GetChildren()) do
+		if IsFruitObject(obj) then
+			table.insert(fruits, obj)
+		end
+	end
+	return fruits
+end
+
+-- Auto Store renforcé (déséquipe + teste tous les formats de clés)
+local function StoreAllFruits()
+	if not Config.AutoStore or not CommF then return end
+
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local bp = LocalPlayer:FindFirstChild("Backpack")
+
+	local toStore = {}
+	for _, container in ipairs({ bp, char }) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if item:IsA("Tool") and (item.ToolTip == "Blox Fruit" or item.Name:lower():find("fruit")) then
+					table.insert(toStore, item)
+				end
+			end
+		end
+	end
+
+	for _, item in ipairs(toStore) do
+		if item and item.Parent then
+			if item.Parent == char and hum then
+				pcall(function() hum:UnequipTools() end)
+				task.wait(0.1)
+			end
+
+			local rawName = item.Name
+			local baseName = rawName:gsub(" Fruit", ""):gsub("^%s+", ""):gsub("%s+$", "")
+
+			local candidates = {
+				baseName .. "-" .. baseName,
+				rawName,
+				baseName .. " Fruit",
+			}
+
+			local stored = false
+			for _, key in ipairs(candidates) do
+				local ok, res = pcall(function()
+					return CommF:InvokeServer("StoreFruit", key, item)
+				end)
+				if ok and res == true then
+					stored = true
+					break
+				end
+				task.wait(0.15)
+			end
+
+			if not stored then
+				for _, key in ipairs(candidates) do
+					local ok, res = pcall(function()
+						return CommF:InvokeServer("StoreFruit", key)
+					end)
+					if ok and res == true then
+						stored = true
+						break
+					end
+					task.wait(0.15)
+				end
+			end
+
+			if stored or not item.Parent then
+				Stats.stored += 1
+				print("[AutoStore] Fruit stocké :", rawName)
+			else
+				warn("[AutoStore] Échec (stock max ou combat ?) :", rawName)
+			end
+		end
+	end
+end
+
+-- Server Hop via __ServerBrowser
+local function hop(statut)
+	statut = statut or function() end
+	if enCours then return end
+	enCours = true
+	QueueSelf()
+	ResetScreenIfBlack()
+
+	if not navigateur then
+		statut("Navigateur absent")
+		SetStatus("Navigateur absent")
+	else
+		statut("Recherche...")
+		SetStatus("Recherche...")
+
+		local url = "https://games.roblox.com/v1/games/" .. game.PlaceId
+			.. "/servers/Public?sortOrder=Asc&limit=100&excludeFullGames=true"
+		local ok, data = pcall(function()
+			return HttpService:JSONDecode(game:HttpGet(url))
+		end)
+
+		local candidats = {}
+		if ok and type(data) == "table" and data.data then
+			for _, serveur in ipairs(data.data) do
+				if not visites[serveur.id] and serveur.playing <= serveur.maxPlayers - Config.PlacesLibres then
+					table.insert(candidats, serveur)
+				end
+			end
+		else
+			warn("[ServerHop] Liste Roblox illisible :", ok, tostring(data))
+		end
+		print("[ServerHop] serveurs trouvés :", #candidats)
+
+		if #candidats == 0 then
+			statut("0 serveur trouvé")
+			SetStatus("0 serveur trouvé")
+		else
+			table.sort(candidats, function(a, b) return a.playing < b.playing end)
+			local choix = candidats[math.random(math.min(10, #candidats))]
+			local id = choix.id
+			print("[ServerHop] joueurs sur le serveur visé :", choix.playing)
+			visites[id] = true
+			Stats.hops += 1
+			UpdateStatsUI()
+
+			statut("Téléportation...")
+			SetStatus("Téléportation (" .. tostring(choix.playing) .. " joueurs)...")
+
+			local reussi, reponse = pcall(function()
+				return navigateur:InvokeServer("teleport", id)
+			end)
+			print("[ServerHop] téléportation :", reussi, tostring(reponse))
+			if not reussi then
+				ResetScreenIfBlack()
+				SetStatus("Échec hop : " .. tostring(reponse))
+			end
+		end
+	end
+
+	task.wait(5)
+	statut("Server Hop")
+	SetStatus("Server Hop")
+	enCours = false
+end
+
+-- ================= UI STYLÉE (RAYFIELD AMETHYST) =================
+local Window = Rayfield:CreateWindow({
+	Name = "🍎 Fruit Hopper  •  Pro",
+	LoadingTitle = "Fruit Hopper Pro",
+	LoadingSubtitle = "__ServerBrowser • Auto Team • Auto Store",
+	Theme = "Amethyst",
+	ConfigurationSaving = { Enabled = false },
+	KeySystem = false,
+})
+
+local MainTab = Window:CreateTab("⚡ Farm", 4483362458)
+MainTab:CreateSection("Statut en direct")
+StatusLbl = MainTab:CreateLabel("Statut : Initialisation...")
+StatsLbl = MainTab:CreateLabel("Fruits : 0  |  Stored : 0  |  Hops : 0")
+
+MainTab:CreateSection("Contrôles principaux")
+MainTab:CreateToggle({
+	Name = "Auto Fruit Hop (TP + Store + Hop)",
+	CurrentValue = true,
+	Callback = function(v)
+		Config.AutoFruitHop = v
+	end,
+})
+
+MainTab:CreateToggle({
+	Name = "Auto Store Fruits",
+	CurrentValue = true,
+	Callback = function(v)
+		Config.AutoStore = v
+	end,
+})
+
+MainTab:CreateSlider({
+	Name = "Attente avant Hop (secondes)",
+	Range = { 2, 15 },
+	Increment = 1,
+	Suffix = "s",
+	CurrentValue = 5,
+	Callback = function(v)
+		Config.WaitBeforeHop = v
+	end,
+})
+
+MainTab:CreateButton({
+	Name = "🔄 Hop Serveur Maintenant",
+	Callback = function()
+		task.spawn(function()
+			StoreAllFruits()
+			UpdateStatsUI()
+			hop(function(s) SetStatus(s) end)
+		end)
+	end,
+})
+
+local TeamTab = Window:CreateTab("🏴‍☠️ Team & Hop", 4483362458)
+TeamTab:CreateSection("Équipe automatique")
+TeamTab:CreateDropdown({
+	Name = "Choisir l'équipe",
+	Options = { "Pirates", "Marines" },
+	CurrentOption = "Pirates",
+	Callback = function(opt)
+		Config.Team = type(opt) == "table" and opt[1] or opt
+		JoinSelectedTeam()
+	end,
+})
+
+TeamTab:CreateToggle({
+	Name = "Auto Join Team",
+	CurrentValue = true,
+	Callback = function(v)
+		Config.AutoJoinTeam = v
+		if v then JoinSelectedTeam() end
+	end,
+})
+
+TeamTab:CreateSlider({
+	Name = "Places libres minimum",
+	Range = { 1, 8 },
+	Increment = 1,
+	CurrentValue = 3,
+	Callback = function(v)
+		Config.PlacesLibres = v
+	end,
+})
+
+TeamTab:CreateSection("Actions rapides")
+TeamTab:CreateButton({
+	Name = "📦 Store mes fruits maintenant",
+	Callback = function()
+		StoreAllFruits()
+		UpdateStatsUI()
+	end,
+})
+
+TeamTab:CreateButton({
+	Name = "🖥️ Enlever écran noir",
+	Callback = function()
+		ResetScreenIfBlack()
+	end,
+})
+
+-- ================= BOUCLE PRINCIPALE =================
+task.spawn(function()
+	while not LocalPlayer.Team or LocalPlayer.Team.Name ~= Config.Team do
+		if Config.AutoJoinTeam then
+			SetStatus("Connexion équipe : " .. Config.Team .. "...")
+			JoinSelectedTeam()
+		else
+			break
+		end
+		task.wait(0.8)
+	end
+
+	while not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") do
+		task.wait(0.3)
+	end
+	task.wait(1.2)
+
+	while task.wait(0.5) do
+		if Config.AutoFruitHop and not enCours then
+			local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if root then
+				local fruits = FindFruits()
+				if #fruits > 0 then
+					SetStatus(tostring(#fruits) .. " fruit(s) trouvé(s) -> TP instant!")
+					for _, fruit in ipairs(fruits) do
+						local part = fruit:IsA("Tool") and fruit:FindFirstChild("Handle") or fruit:FindFirstChildWhichIsA("BasePart")
+						if part and root then
+							pcall(function() root.CFrame = part.CFrame + Vector3.new(0, 1.5, 0) end)
+							task.wait(0.3)
+							pcall(function()
+								firetouchinterest(root, part, 0)
+								firetouchinterest(root, part, 1)
+							end)
+							Stats.collected += 1
+							UpdateStatsUI()
+							task.wait(0.35)
+						end
+					end
+				end
+
+				-- Store systématique avant le compte à rebours et juste avant le hop
+				StoreAllFruits()
+				UpdateStatsUI()
+
+				for i = Config.WaitBeforeHop, 1, -1 do
+					if not Config.AutoFruitHop or enCours then break end
+					SetStatus(string.format("Prochain hop dans %ds (%s)", i, Config.Team))
+					task.wait(1)
+				end
+
+				if Config.AutoFruitHop and not enCours then
+					StoreAllFruits()
+					UpdateStatsUI()
+					hop(function(s) SetStatus(s) end)
+				end
+			end
+		end
+	end
+end)
+
+Rayfield:Notify({
+	Title = "Fruit Hopper Pro",
+	Content = "Prêt • __ServerBrowser • Auto Store & Team " .. Config.Team,
+	Duration = 4,
+})
