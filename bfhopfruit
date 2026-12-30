@@ -1034,7 +1034,7 @@ local function Deliver()
 	end
 end
 
-local Window = Scorp:CreateWindow({ Name = "Scorp Menu" })
+local Window = Scorp:CreateWindow({ Name = "Blox Fruits Auto Farm by Scorpioce" })
 
 local Tab = Window:CreateTab("Fruit Hop", 4483362458)
 StatusLabel = Tab:CreateLabel("Status: Starting...")
@@ -1232,7 +1232,22 @@ Toggle(MiscTab, "Auto Farm Chest", "AutoChest", function(v)
 end)
 
 local NormalLabel = MiscTab:CreateLabel("Stock: loading...")
+local NormalTimer = MiscTab:CreateLabel("Stock reset in: --")
 local MirageLabel = MiscTab:CreateLabel("Mirage: loading...")
+local MirageTimer = MiscTab:CreateLabel("Mirage reset in: --")
+
+local function TimeLeft(period)
+	local left = period - os.time() % period
+	return string.format("%02dh %02dm %02ds", math.floor(left / 3600), math.floor(left % 3600 / 60), left % 60)
+end
+
+task.spawn(function()
+	while true do
+		NormalTimer:Set("Stock reset in: " .. TimeLeft(14400))
+		MirageTimer:Set("Mirage reset in: " .. TimeLeft(7200))
+		task.wait(1)
+	end
+end)
 
 local function StockText(mirage)
 	local ok, data = pcall(CommF.InvokeServer, CommF, "GetFruits", mirage)
