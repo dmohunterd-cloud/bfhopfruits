@@ -1,4 +1,256 @@
-local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+local Scorp = (function()
+	local Tween = game:GetService("TweenService")
+	local Input = game:GetService("UserInputService")
+	local BG, CARD, OFF = Color3.fromRGB(13, 13, 20), Color3.fromRGB(24, 23, 36), Color3.fromRGB(55, 54, 72)
+	local ACCENT, ACCENT2, WHITE = Color3.fromRGB(150, 85, 255), Color3.fromRGB(0, 210, 255), Color3.fromRGB(240, 240, 250)
+
+	local function New(class, props, parent)
+		local o = Instance.new(class)
+		for k, v in pairs(props) do o[k] = v end
+		o.Parent = parent
+		return o
+	end
+	local function Round(o, r) New("UICorner", { CornerRadius = UDim.new(0, r or 8) }, o) end
+	local function Glow(o) New("UIGradient", { Color = ColorSequence.new(ACCENT, ACCENT2) }, o) end
+	local function Anim(o, goal, t) Tween:Create(o, TweenInfo.new(t or 0.22, Enum.EasingStyle.Quint), goal):Play() end
+	local function Text(parent, text, props)
+		local o = New("TextLabel", { BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 14,
+			TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Text = text }, parent)
+		for k, v in pairs(props) do o[k] = v end
+		return o
+	end
+	local function Button(parent, props)
+		local o = New("TextButton", { Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+			Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = WHITE, BackgroundColor3 = CARD }, parent)
+		for k, v in pairs(props) do o[k] = v end
+		return o
+	end
+	local function IsPress(i)
+		return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+	end
+	local function IsMove(i)
+		return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch
+	end
+	local function Drag(handle, target)
+		local from, start
+		handle.InputBegan:Connect(function(i)
+			if IsPress(i) then from, start = i.Position, target.Position end
+		end)
+		Input.InputChanged:Connect(function(i)
+			if from and IsMove(i) then
+				local d = i.Position - from
+				target.Position = UDim2.new(start.X.Scale, start.X.Offset + d.X, start.Y.Scale, start.Y.Offset + d.Y)
+			end
+		end)
+		Input.InputEnded:Connect(function(i) if IsPress(i) then from = nil end end)
+	end
+
+	local gui = New("ScreenGui", { Name = "ScorpMenu", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 50 })
+	local ok = pcall(function() gui.Parent = gethui and gethui() or game:GetService("CoreGui") end)
+	if not ok then gui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") end
+
+	local lib = { Gui = gui }
+	local main, bubble, toasts
+
+	function lib:Covers(x, y)
+		for _, f in ipairs({ main, bubble }) do
+			local p, s = f.AbsolutePosition, f.AbsoluteSize
+			if f.Visible and x > p.X and x < p.X + s.X and y > p.Y - 60 and y < p.Y + s.Y + 60 then return true end
+		end
+		return false
+	end
+
+	function lib:Notify(info)
+		local card = New("Frame", { Size = UDim2.new(1, 0, 0, 56), BackgroundColor3 = CARD, BackgroundTransparency = 1 }, toasts)
+		Round(card, 10)
+		local stroke = New("UIStroke", { Color = ACCENT, Thickness = 1.5 }, card)
+		Text(card, info.Title or "Scorp", { Position = UDim2.new(0, 12, 0, 8), Size = UDim2.new(1, -20, 0, 18), Font = Enum.Font.GothamBold, TextColor3 = ACCENT2 })
+		Text(card, info.Content or "", { Position = UDim2.new(0, 12, 0, 29), Size = UDim2.new(1, -20, 0, 18), TextSize = 13 })
+		Anim(card, { BackgroundTransparency = 0.05 })
+		task.delay(info.Duration or 3, function()
+			Anim(card, { BackgroundTransparency = 1 })
+			Anim(stroke, { Transparency = 1 })
+			task.wait(0.25)
+			card:Destroy()
+		end)
+	end
+
+	function lib:CreateWindow(info)
+		main = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45),
+			Size = UDim2.fromOffset(540, 360), BackgroundColor3 = BG, BorderSizePixel = 0, ClipsDescendants = true }, gui)
+		Round(main, 14)
+		local border = New("UIStroke", { Color = WHITE, Thickness = 1.6 }, main)
+		local shine = New("UIGradient", { Color = ColorSequence.new(ACCENT, ACCENT2) }, border)
+		Tween:Create(shine, TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { Rotation = 360 }):Play()
+		local scale = New("UIScale", { Scale = 0.6 }, main)
+		Anim(scale, { Scale = 1 }, 0.45)
+
+		local bar = New("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1 }, main)
+		local title = Text(bar, "🦂 " .. info.Name, { Position = UDim2.new(0, 16, 0, 0), Size = UDim2.new(1, -60, 1, 0), Font = Enum.Font.GothamBlack, TextSize = 18 })
+		Glow(title)
+		Drag(bar, main)
+
+		bubble = Button(gui, { Size = UDim2.fromOffset(46, 46), Position = UDim2.new(0, 12, 0.3, 0), Text = "🦂", TextSize = 24, Visible = false })
+		Round(bubble, 23)
+		New("UIStroke", { Color = ACCENT, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, bubble)
+		Drag(bubble, bubble)
+		local function Show(v)
+			main.Visible, bubble.Visible = v, not v
+			if v then
+				scale.Scale = 0.7
+				Anim(scale, { Scale = 1 }, 0.35)
+			end
+		end
+		local close = Button(bar, { Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -36, 0, 7), Text = "—" })
+		Round(close)
+		close.Activated:Connect(function() Show(false) end)
+		bubble.Activated:Connect(function() Show(true) end)
+		Input.InputBegan:Connect(function(i) if i.KeyCode == Enum.KeyCode.RightControl then Show(not main.Visible) end end)
+
+		toasts = New("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -90), Size = UDim2.fromOffset(250, 300), BackgroundTransparency = 1 }, gui)
+		New("UIListLayout", { Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Bottom }, toasts)
+
+		local function Scroll(pos, size, gap)
+			local s = New("ScrollingFrame", { Position = pos, Size = size, BackgroundTransparency = 1, BorderSizePixel = 0,
+				ScrollBarThickness = 3, ScrollBarImageColor3 = ACCENT, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, main)
+			New("UIListLayout", { Padding = UDim.new(0, gap), SortOrder = Enum.SortOrder.LayoutOrder }, s)
+			New("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 8), PaddingTop = UDim.new(0, 2) }, s)
+			return s
+		end
+		local side = Scroll(UDim2.fromOffset(8, 46), UDim2.new(0, 140, 1, -54), 5)
+
+		local window, current = {}, nil
+		function window:CreateTab(name)
+			local page = Scroll(UDim2.fromOffset(154, 46), UDim2.new(1, -160, 1, -54), 7)
+			page.Visible = false
+			local tabButton = Button(side, { Size = UDim2.new(1, 0, 0, 32), Text = name, TextSize = 12 })
+			Round(tabButton)
+			local function Select()
+				if current then
+					current.page.Visible = false
+					Anim(current.button, { BackgroundColor3 = CARD })
+				end
+				current = { page = page, button = tabButton }
+				page.Visible = true
+				Anim(tabButton, { BackgroundColor3 = ACCENT })
+			end
+			tabButton.Activated:Connect(Select)
+			if not current then Select() end
+
+			local order = 0
+			local function Card(height)
+				order += 1
+				local c = Button(page, { Size = UDim2.new(1, 0, 0, height), LayoutOrder = order, ClipsDescendants = true })
+				Round(c)
+				return c
+			end
+			local function Title(c, text)
+				return Text(c, text, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -70, 0, 36) })
+			end
+
+			local tab = {}
+			function tab:CreateLabel(text)
+				local label = Title(Card(36), text)
+				label.Size = UDim2.new(1, -20, 0, 36)
+				label.TextWrapped, label.TextSize, label.TextColor3 = true, 12, ACCENT2
+				return { Set = function(_, value) label.Text = value end }
+			end
+			function tab:CreateButton(o)
+				local c = Card(36)
+				c.Text = o.Name
+				c.Activated:Connect(function()
+					c.BackgroundColor3 = ACCENT
+					Anim(c, { BackgroundColor3 = CARD }, 0.45)
+					task.spawn(o.Callback)
+				end)
+			end
+			function tab:CreateToggle(o)
+				local c, on = Card(36), o.CurrentValue
+				Title(c, o.Name)
+				local track = New("Frame", { Position = UDim2.new(1, -54, 0, 8), Size = UDim2.fromOffset(42, 20), BorderSizePixel = 0 }, c)
+				Round(track, 10)
+				local halo = New("UIStroke", { Color = ACCENT, Thickness = 2 }, track)
+				local knob = New("Frame", { Size = UDim2.fromOffset(16, 16), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, track)
+				Round(knob, 8)
+				local function Paint()
+					Anim(track, { BackgroundColor3 = on and ACCENT or OFF })
+					Anim(knob, { Position = UDim2.fromOffset(on and 24 or 2, 2) })
+					Anim(halo, { Transparency = on and 0.35 or 1 })
+				end
+				Paint()
+				c.Activated:Connect(function()
+					on = not on
+					Paint()
+					task.spawn(o.Callback, on)
+				end)
+			end
+			function tab:CreateSlider(o)
+				local c = Card(50)
+				local min, max = o.Range[1], o.Range[2]
+				Title(c, o.Name).Size = UDim2.new(1, -70, 0, 28)
+				local value = Text(c, "", { Position = UDim2.new(1, -62, 0, 0), Size = UDim2.fromOffset(50, 28), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = ACCENT2 })
+				local track = New("Frame", { Position = UDim2.new(0, 12, 0, 34), Size = UDim2.new(1, -24, 0, 6), BackgroundColor3 = OFF, BorderSizePixel = 0 }, c)
+				Round(track, 3)
+				local fill = New("Frame", { BackgroundColor3 = WHITE, BorderSizePixel = 0 }, track)
+				Round(fill, 3)
+				Glow(fill)
+				local last, sliding = o.CurrentValue, false
+				local function Paint()
+					value.Text = last .. (o.Suffix or "")
+					fill.Size = UDim2.fromScale(math.clamp((last - min) / (max - min), 0, 1), 1)
+				end
+				local function Read(x)
+					local ratio = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+					local step = o.Increment or 1
+					local v = math.floor((min + ratio * (max - min)) / step + 0.5) * step
+					if v ~= last then
+						last = v
+						Paint()
+						task.spawn(o.Callback, v)
+					end
+				end
+				Paint()
+				c.InputBegan:Connect(function(i)
+					if IsPress(i) then
+						sliding = true
+						Read(i.Position.X)
+					end
+				end)
+				Input.InputChanged:Connect(function(i) if sliding and IsMove(i) then Read(i.Position.X) end end)
+				Input.InputEnded:Connect(function(i) if IsPress(i) then sliding = false end end)
+			end
+			function tab:CreateDropdown(o)
+				local c, open = Card(36), false
+				local picked = type(o.CurrentOption) == "table" and o.CurrentOption[1] or o.CurrentOption
+				local label = Title(c, "")
+				label.Size = UDim2.new(1, -20, 0, 36)
+				local function Paint() label.Text = o.Name .. " : " .. tostring(picked) .. (open and "  ▲" or "  ▼") end
+				local function Toggle()
+					open = not open
+					Paint()
+					Anim(c, { Size = UDim2.new(1, 0, 0, open and 36 + math.min(#o.Options, 5) * 28 or 36) })
+				end
+				local list = New("ScrollingFrame", { Position = UDim2.fromOffset(8, 36), Size = UDim2.new(1, -16, 1, -38), BackgroundTransparency = 1,
+					BorderSizePixel = 0, ScrollBarThickness = 3, CanvasSize = UDim2.fromOffset(0, #o.Options * 28) }, c)
+				New("UIListLayout", { Padding = UDim.new(0, 2) }, list)
+				for _, option in ipairs(o.Options) do
+					local b = Button(list, { Size = UDim2.new(1, -6, 0, 26), Text = option, TextSize = 12, BackgroundColor3 = BG })
+					Round(b, 6)
+					b.Activated:Connect(function()
+						picked = option
+						Toggle()
+						task.spawn(o.Callback, option)
+					end)
+				end
+				Paint()
+				c.Activated:Connect(Toggle)
+			end
+			return tab
+		end
+		return window
+	end
+	return lib
+end)()
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -20,6 +272,24 @@ local Config = {
 	WaitBeforeHop = 4,
 	FreeSlots = 3,
 	AutoGiftBoxes = false,
+	AutoChimney = false,
+	AutoChest = false,
+	KillAuraMobs = false,
+	AuraRange = 60,
+	WalkOn = false,
+	WalkValue = 50,
+	JumpOn = false,
+	JumpValue = 90,
+	WaterWalk = false,
+	Noclip = false,
+	InfiniteJump = false,
+	AutoStats = false,
+	StatMelee = false,
+	StatDefense = false,
+	StatSword = false,
+	StatGun = false,
+	StatFruit = false,
+	StatPoints = 3,
 }
 
 local SETTINGS_FILE = "fruit_hopper_settings.json"
@@ -52,7 +322,7 @@ local function SetStatus(text)
 end
 
 local function Notify(text)
-	Rayfield:Notify({ Title = "Fruit Hopper", Content = text, Duration = 3 })
+	Scorp:Notify({ Title = "Scorp Menu", Content = text, Duration = 3 })
 end
 
 local function UpdateStats()
@@ -243,10 +513,36 @@ RunService.Stepped:Connect(function(_, delta)
 	root.AssemblyLinearVelocity = Vector3.zero
 end)
 
+local STUCK_TIME = 15
+local lastProgress, lastPosition, lastHealth = os.clock(), nil, math.huge
+
+local function ResetStuck()
+	lastProgress, lastPosition, lastHealth = os.clock(), nil, math.huge
+end
+
+local function IsStuck(mobs)
+	local root = GetRoot()
+	if root and (not lastPosition or (root.Position - lastPosition).Magnitude > 3) then
+		lastPosition, lastProgress = root.Position, os.clock()
+	end
+	if mobs then
+		local health = 0
+		for _, mob in ipairs(mobs) do
+			local humanoid = mob:FindFirstChildOfClass("Humanoid")
+			health += humanoid and humanoid.Health or 0
+		end
+		if health < lastHealth then
+			lastProgress = os.clock()
+		end
+		lastHealth = health
+	end
+	return os.clock() - lastProgress > STUCK_TIME
+end
+
 local function MoveTo(position)
 	destination = position
 	local start = os.clock()
-	while Config.AutoGiftBoxes and GetRoot() and (GetRoot().Position - position).Magnitude > 3 and os.clock() - start < 60 do
+	while (Config.AutoGiftBoxes or Config.AutoChimney) and GetRoot() and (GetRoot().Position - position).Magnitude > 3 and os.clock() - start < 60 and not IsStuck() do
 		task.wait()
 	end
 end
@@ -282,6 +578,10 @@ end
 local function Click()
 	local view = workspace.CurrentCamera.ViewportSize
 	local x, y = view.X * 0.85, view.Y * 0.5
+	if Scorp:Covers(x, y) then
+		Scorp.Gui.Enabled = false
+		task.delay(0.3, function() Scorp.Gui.Enabled = true end)
+	end
 	local ok = pcall(function()
 		local input = game:GetService("VirtualInputManager")
 		input:SendMouseButtonEvent(x, y, 0, true, game, 0)
@@ -320,7 +620,7 @@ local function KillMobs(center)
 	local target
 	while Config.AutoGiftBoxes do
 		local mobs = MobsNear(center)
-		if #mobs == 0 then return end
+		if #mobs == 0 or IsStuck(mobs) then return end
 		SetStatus("Killing " .. #mobs .. " mob(s)")
 		if GetRoot() then
 			if not table.find(mobs, target) then
@@ -352,6 +652,7 @@ local function OpenBox(box)
 	local center, size = box:GetBoundingBox()
 	local position = center.Position
 	local spot = position + Vector3.new(0, size.Y / 2 + 1, 0)
+	ResetStuck()
 	SetStatus("Going to gift box")
 	MoveTo(spot)
 
@@ -372,12 +673,368 @@ local function OpenBox(box)
 	done[box] = true
 end
 
-local Window = Rayfield:CreateWindow({
-	Name = "Fruit Hopper",
-	LoadingTitle = "Fruit Hopper",
-	LoadingSubtitle = "",
-	Theme = "Amethyst",
-})
+local nextDelivery = 0
+
+local function GivePrompts()
+	local list = {}
+	local map = workspace:FindFirstChild("Map")
+	local rooms = map and map:FindFirstChild("ChristmasChimneyRooms")
+	for _, obj in ipairs(rooms and rooms:GetDescendants() or {}) do
+		if obj:IsA("ProximityPrompt") and obj.Name == "GiveGift" and obj.Enabled then
+			table.insert(list, obj)
+		end
+	end
+	return list
+end
+
+local AVOID = { "restock", "buy", "robux", "acheter", "leave", "bye", "never", "cancel", "quitter", "revoir", "annuler" }
+
+local function ClickAt(x, y)
+	local hidden = Scorp:Covers(x, y)
+	if hidden then
+		Scorp.Gui.Enabled = false
+		task.delay(0.5, function() Scorp.Gui.Enabled = true end)
+	end
+	local input = game:GetService("VirtualInputManager")
+	input:SendMouseMoveEvent(x, y, game)
+	task.wait(0.1)
+	input:SendMouseButtonEvent(x, y, 0, true, game, 0)
+	task.wait(0.08)
+	input:SendMouseButtonEvent(x, y, 0, false, game, 0)
+end
+
+local function IsShown(obj)
+	while obj and not obj:IsA("PlayerGui") do
+		if obj:IsA("GuiObject") and not obj.Visible then return false end
+		if obj:IsA("ScreenGui") and not obj.Enabled then return false end
+		obj = obj.Parent
+	end
+	return true
+end
+
+-- réponses de dialogue : texte visible à droite de la bulle
+local function DialogueButton()
+	local view = workspace.CurrentCamera.ViewportSize
+	local best, bestScore
+	for _, obj in ipairs(LocalPlayer.PlayerGui:GetDescendants()) do
+		if (obj:IsA("TextButton") or obj:IsA("TextLabel")) and obj.TextTransparency < 0.9 and IsShown(obj) then
+			local text = obj.Text:lower()
+			local center = obj.AbsolutePosition + obj.AbsoluteSize / 2
+			local x, y = center.X / view.X, center.Y / view.Y
+			local allowed = #text > 1 and #text < 60 and text:find("%a")
+				and x > 0.62 and x < 0.88 and y > 0.3 and y < 0.72 and obj.AbsoluteSize.X < view.X * 0.35
+			for _, word in ipairs(AVOID) do
+				if allowed and text:find(word, 1, true) then allowed = false end
+			end
+			if allowed then
+				local score = (text:find("special") or text:find("spécial")) and 0 or center.Y
+				if not best or score < bestScore then
+					best, bestScore = obj, score
+				end
+			end
+		end
+	end
+	if best then
+		print("[Dialogue] option:", best.Text, best:GetFullName())
+	end
+	return best, best ~= nil
+end
+
+local function ClickButton(button)
+	local screen = button:FindFirstAncestorOfClass("ScreenGui")
+	local inset = Vector2.zero
+	if not (screen and screen.IgnoreGuiInset) then
+		inset = game:GetService("GuiService"):GetGuiInset()
+	end
+	local middle = button.AbsolutePosition + button.AbsoluteSize / 2 + inset
+	ClickAt(middle.X, middle.Y)
+	local target = button:IsA("GuiButton") and button or button:FindFirstAncestorWhichIsA("GuiButton")
+	if target and firesignal then
+		task.wait(0.3)
+		if target.Parent and IsShown(target) then
+			firesignal(target.Activated)
+			firesignal(target.MouseButton1Click)
+		end
+	end
+end
+
+local function FindNPCs(center, radius)
+	local list, seen = {}, {}
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("Humanoid") or obj:IsA("AnimationController") then
+			local model = obj.Parent
+			if model:IsA("Model") and not seen[model] and not Players:GetPlayerFromCharacter(model)
+				and model.Parent.Name ~= "Enemies" and model.Parent.Name ~= "Characters"
+				and (model:GetPivot().Position - center).Magnitude < radius then
+				seen[model] = true
+				table.insert(list, model)
+			end
+		end
+	end
+	return list
+end
+
+local function Interact(npc)
+	local pivot = npc:GetPivot()
+	ResetStuck()
+	MoveTo((pivot * CFrame.new(0, 0, -4)).Position)
+	destination = nil
+	task.wait(0.3)
+
+	local root = GetRoot()
+	if not root then return end
+	root.CFrame = CFrame.lookAt(root.Position, Vector3.new(pivot.X, root.Position.Y, pivot.Z))
+
+	for _, part in ipairs(workspace:GetPartBoundsInRadius(pivot.Position, 12)) do
+		for _, obj in ipairs(part:GetDescendants()) do
+			if obj:IsA("ProximityPrompt") and obj.Enabled then
+				obj.HoldDuration = 0
+				fireproximityprompt(obj)
+			end
+		end
+	end
+
+	local input = game:GetService("VirtualInputManager")
+	input:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+	task.wait(0.1)
+	input:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+
+	local camera = workspace.CurrentCamera
+	camera.CFrame = CFrame.lookAt(camera.CFrame.Position, pivot.Position)
+	task.wait(0.2)
+	local point, visible = camera:WorldToViewportPoint(pivot.Position)
+	if visible then
+		local inset = game:GetService("GuiService"):GetGuiInset()
+		ClickAt(point.X, point.Y + inset.Y)
+	end
+end
+
+local function SkipDialogue()
+	local button = DialogueButton()
+	if button then
+		ClickButton(button)
+	else
+		local view = workspace.CurrentCamera.ViewportSize
+		ClickAt(view.X * 0.75, view.Y * 0.49) -- emplacement de la réponse
+		task.wait(0.2)
+		ClickAt(view.X * 0.43, view.Y * 0.57) -- bulle de texte
+	end
+end
+
+local gotCandy = false
+
+local function CandyMessages()
+	local found = {}
+	for _, obj in ipairs(LocalPlayer.PlayerGui:GetDescendants()) do
+		if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+			local text = (obj.Text .. " " .. obj.ContentText):lower()
+			if (text:find("candy") or text:find("candies") or text:find("bonbon"))
+				and (text:find("%d+x") or text:find("x%d+") or text:find("%+%s*%d+")
+					or text:find("obtenu") or text:find("received") or text:find("obtained")) then
+				found[obj] = obj.Text
+			end
+		end
+	end
+	return found
+end
+
+local function ExitChimney()
+	destination = nil
+	SetStatus("Resetting to leave")
+	StoreFruits()
+	local old = LocalPlayer.Character
+	local humanoid = old and old:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return false end
+	humanoid.Health = 0
+	task.wait(0.5)
+	if old.Parent and humanoid.Health > 0 then old:BreakJoints() end
+
+	local start = os.clock()
+	while (LocalPlayer.Character == old or not GetRoot()) and os.clock() - start < 20 do
+		task.wait(0.5)
+	end
+	task.wait(2)
+	return LocalPlayer.Character ~= old
+end
+
+local function DoRoom()
+	local root = GetRoot()
+	if not root then return end
+	local center = root.Position
+
+	local npcs = FindNPCs(center, 100)
+	local names = {}
+	for _, npc in ipairs(npcs) do
+		table.insert(names, npc.Name)
+	end
+	local room = table.concat(names, ", ")
+	print("[Room] NPCs: " .. room)
+	local dodge = room:lower():find("stone") or room:lower():find("mygame")
+
+	gotCandy = false
+	local oldMessages = CandyMessages()
+	local lastFight = os.clock()
+	local left = false
+	local index, nextTalk, talked = 0, 0, false
+	while Config.AutoChimney and GetRoot() and (GetRoot().Position - center).Magnitude < 250 do
+		for label, text in pairs(CandyMessages()) do
+			if oldMessages[label] ~= text then
+				gotCandy = true
+				print("[Candy]", text)
+			end
+		end
+
+		local mobs = MobsNear(center)
+		if #mobs > 0 then
+			lastFight = os.clock()
+			SetStatus("Fighting " .. mobs[1].Name)
+			destination = mobs[1].HumanoidRootPart.Position + Vector3.new(0, 8, 0)
+			EquipMelee()
+			pcall(Hit, mobs)
+			Click()
+			task.wait(0.2)
+		elseif gotCandy or os.clock() - lastFight > 40 then
+			if ExitChimney() then left = true break end
+		elseif dodge and talked then
+			SetStatus("Dodging chains")
+			local angle = os.clock() * 5
+			destination = center + Vector3.new(math.cos(angle) * 18, 8 + math.sin(angle * 2) * 5, math.sin(angle) * 18)
+			task.wait(0.1)
+		else
+			destination = nil
+			local _, open = DialogueButton()
+			if not open and #npcs > 0 and os.clock() > nextTalk then
+				index = index % #npcs + 1
+				SetStatus("Talking to " .. npcs[index].Name)
+				Interact(npcs[index])
+				nextTalk = os.clock() + 2.5
+				talked = true
+			else
+				SetStatus("Skipping dialogue: " .. room)
+				SkipDialogue()
+			end
+			task.wait(0.35)
+		end
+	end
+	destination = nil
+	task.wait(0.5)
+	return gotCandy or left
+end
+
+local RESTOCK_TIME = 1800
+local done, failures, lastReset, announced = {}, {}, nil, false
+
+local function NextChimney(island)
+	local root = GetRoot()
+	local best, bestDistance
+	for _, chimney in ipairs(root and island:GetDescendants() or {}) do
+		if chimney:IsA("Model") and (chimney.Name == "Chimney" or chimney.Name == "ChristmasChimney")
+			and not done[chimney] then
+			local distance = (chimney:GetPivot().Position - root.Position).Magnitude
+			if not best or distance < bestDistance then
+				best, bestDistance = chimney, distance
+			end
+		end
+	end
+	return best
+end
+
+local function OnIsland()
+	local map = workspace:FindFirstChild("Map")
+	local island = map and map:FindFirstChild("CandyCane")
+	local root = GetRoot()
+	return island and root and (island:GetPivot().Position - root.Position).Magnitude < 1500
+end
+
+local function TakeSleigh()
+	SetStatus("Taking the sleigh")
+	destination = nil
+	local view = workspace.CurrentCamera.ViewportSize
+	ClickAt(view.X * 0.053, view.Y * 0.582)
+	task.wait(2)
+	SkipDialogue()
+
+	local start = os.clock()
+	while Config.AutoChimney and not OnIsland() and os.clock() - start < 60 do
+		local sleigh = workspace:FindFirstChild("ChristmasSleighRide", true)
+		local seat = sleigh and (sleigh:FindFirstChildWhichIsA("Seat", true) or sleigh:FindFirstChildWhichIsA("VehicleSeat", true))
+		local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if seat and humanoid and not humanoid.Sit and os.clock() - start < 10 then
+			ResetStuck()
+			MoveTo(seat.Position + Vector3.new(0, 2, 0))
+			destination = nil
+			seat:Sit(humanoid)
+		end
+		task.wait(1)
+	end
+	local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then humanoid.Sit = false end
+	return OnIsland()
+end
+
+local function Deliver()
+	if not OnIsland() and not TakeSleigh() then
+		nextDelivery = os.clock() + 10
+		return
+	end
+	local island = workspace.Map.CandyCane
+	if not lastReset or os.clock() - lastReset >= RESTOCK_TIME then
+		done, failures, lastReset, announced = {}, {}, os.clock(), false
+	end
+
+	while Config.AutoChimney do
+		local chimney = NextChimney(island)
+		if not chimney then break end
+		SetStatus("Delivering: " .. chimney.Parent.Name)
+		local box, size = chimney:GetBoundingBox()
+		local top = box.Position + Vector3.new(0, size.Y / 2 + 4, 0)
+		local function Inside()
+			return GetRoot() and (GetRoot().Position - top).Magnitude > 250
+		end
+
+		for _ = 1, 3 do
+			if Inside() or not Config.AutoChimney then break end
+			ResetStuck()
+			MoveTo(top + Vector3.new(0, 4, 0))
+			destination = nil
+			local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if humanoid then humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end
+			task.wait(0.6)
+			if not Inside() then
+				destination = top - Vector3.new(0, size.Y / 2, 0)
+				task.wait(0.6)
+				destination = nil
+			end
+			task.wait(1.5)
+		end
+
+		if Inside() then
+			task.wait(1)
+			if DoRoom() then done[chimney] = true end
+		end
+		local spot = chimney:GetPivot().Position
+		for _, other in ipairs(island:GetDescendants()) do
+			if other:IsA("Model") and (other:GetPivot().Position - spot).Magnitude < 30
+				and (other.Name == "Chimney" or other.Name == "ChristmasChimney") then
+				done[other] = true
+			end
+		end
+		done[chimney] = true
+		task.wait(1)
+	end
+	destination = nil
+	if Config.AutoChimney and GetRoot() and not NextChimney(island) then
+		if not announced then
+			announced = true
+			Notify("All chimneys cleared")
+		end
+		nextDelivery = lastReset + RESTOCK_TIME
+	else
+		nextDelivery = os.clock() + 5
+	end
+end
+
+local Window = Scorp:CreateWindow({ Name = "Scorp Menu" })
 
 local Tab = Window:CreateTab("Fruit Hop", 4483362458)
 StatusLabel = Tab:CreateLabel("Status: Starting...")
@@ -441,6 +1098,16 @@ Tab:CreateButton({
 local ChristmasTab = Window:CreateTab("Christmas Event", 4483362458)
 
 ChristmasTab:CreateToggle({
+	Name = "Auto Chimney Delivery",
+	CurrentValue = Config.AutoChimney,
+	Callback = function(v)
+		Set("AutoChimney", v)
+		nextDelivery = 0
+		if not v then destination = nil end
+	end,
+})
+
+ChristmasTab:CreateToggle({
 	Name = "Auto Gift Boxes",
 	CurrentValue = Config.AutoGiftBoxes,
 	Callback = function(v)
@@ -448,6 +1115,323 @@ ChristmasTab:CreateToggle({
 		if not v then destination = nil end
 	end,
 })
+
+local UserInputService = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
+
+local Islands = {
+	[1] = {
+		["Starter Island (Pirate)"] = Vector3.new(1059, 16, 1545), ["Starter Island (Marine)"] = Vector3.new(-2573, 7, 2046),
+		["Jungle"] = Vector3.new(-1598, 36, 153), ["Pirate Village"] = Vector3.new(-1141, 4, 3831),
+		["Desert"] = Vector3.new(894, 6, 4392), ["Frozen Village"] = Vector3.new(1389, 88, -1298),
+		["Middle Town"] = Vector3.new(-690, 15, 1582), ["Marine Fortress"] = Vector3.new(-5039, 27, 4324),
+		["Skylands (Lower)"] = Vector3.new(-4839, 717, -2619), ["Skylands (Upper)"] = Vector3.new(-7859, 5544, -381),
+		["Prison"] = Vector3.new(5308, 1, 475), ["Colosseum"] = Vector3.new(-1580, 6, -2986),
+		["Magma Village"] = Vector3.new(-5313, 10, 8515), ["Underwater City"] = Vector3.new(61122, 18, 1569),
+		["Fountain City"] = Vector3.new(5259, 37, 4050),
+	},
+	[2] = {
+		["Kingdom of Rose (Cafe)"] = Vector3.new(-380, 73, 298), ["Green Zone"] = Vector3.new(-2448, 73, -3210),
+		["Graveyard"] = Vector3.new(-5497, 47, -795), ["Snow Mountain"] = Vector3.new(609, 400, -5372),
+		["Hot and Cold"] = Vector3.new(-6064, 15, -4902), ["Cursed Ship"] = Vector3.new(923, 125, 32885),
+		["Ice Castle"] = Vector3.new(5667, 26, -6486), ["Forgotten Island"] = Vector3.new(-3054, 235, -10142),
+		["Dark Arena"] = Vector3.new(3780, 22, -3498),
+	},
+	[3] = {
+		["Port Town"] = Vector3.new(-290, 42, 5581), ["Hydra Island"] = Vector3.new(5832, 51, -1101),
+		["Great Tree"] = Vector3.new(2180, 27, -6741), ["Floating Turtle"] = Vector3.new(-10581, 330, -8761),
+		["Castle on the Sea"] = Vector3.new(-5075, 314, -3150), ["Haunted Castle"] = Vector3.new(-9479, 141, 5566),
+		["Peanut Island"] = Vector3.new(-2104, 38, -10194), ["Ice Cream Island"] = Vector3.new(-820, 65, -10965),
+		["Cake Island"] = Vector3.new(-2021, 37, -12028), ["Chocolate Island"] = Vector3.new(233, 29, -12201),
+		["Candy Island"] = Vector3.new(-1150, 20, -14446), ["Tiki Outpost"] = Vector3.new(-16547, 61, -173),
+	},
+}
+
+local function CurrentSea()
+	local origin = workspace:FindFirstChild("_WorldOrigin")
+	local locations = origin and origin:FindFirstChild("Locations")
+	if game.PlaceId == 7449423635 or (locations and (locations:FindFirstChild("Castle on the Sea") or locations:FindFirstChild("Port Town"))) then
+		return 3
+	end
+	if game.PlaceId == 4442272183 or (locations and (locations:FindFirstChild("Hot and Cold") or locations:FindFirstChild("Cafe"))) then
+		return 2
+	end
+	return 1
+end
+
+local Sea = CurrentSea()
+local IslandNames = {}
+for name in pairs(Islands[Sea]) do table.insert(IslandNames, name) end
+table.sort(IslandNames)
+
+local function Toggle(tab, name, key, after)
+	tab:CreateToggle({
+		Name = name,
+		CurrentValue = Config[key],
+		Callback = function(v)
+			Set(key, v)
+			if after then after(v) end
+		end,
+	})
+end
+
+local function Slider(tab, name, key, min, max)
+	tab:CreateSlider({
+		Name = name,
+		Range = { min, max },
+		Increment = 1,
+		CurrentValue = Config[key],
+		Callback = function(v) Set(key, v) end,
+	})
+end
+
+-- Teleport
+local TeleportTab = Window:CreateTab("Teleport", 4483362458)
+local island, travelling = IslandNames[1], 0
+
+TeleportTab:CreateDropdown({
+	Name = "Island",
+	Options = IslandNames,
+	CurrentOption = { island },
+	Callback = function(o) island = type(o) == "table" and o[1] or o end,
+})
+
+local function Travel(position, keepGoing)
+	destination = position
+	local start = os.clock()
+	while keepGoing() and GetRoot() and (GetRoot().Position - position).Magnitude > 4 and os.clock() - start < 400 do
+		task.wait()
+	end
+	if not keepGoing() then destination = nil end
+end
+
+TeleportTab:CreateButton({
+	Name = "Teleport",
+	Callback = function()
+		travelling += 1
+		local id = travelling
+		task.spawn(function()
+			Travel(Islands[Sea][island] + Vector3.new(0, 30, 0), function() return id == travelling end)
+			if id == travelling then destination = nil end
+		end)
+	end,
+})
+
+TeleportTab:CreateButton({
+	Name = "Stop",
+	Callback = function()
+		travelling += 1
+		destination = nil
+	end,
+})
+
+-- Chests and stock
+local MiscTab = Window:CreateTab("Chest & Stock", 4483362458)
+Toggle(MiscTab, "Auto Farm Chest", "AutoChest", function(v)
+	if not v then destination = nil end
+end)
+
+local NormalLabel = MiscTab:CreateLabel("Stock: loading...")
+local MirageLabel = MiscTab:CreateLabel("Mirage: loading...")
+
+local function StockText(mirage)
+	local ok, data = pcall(CommF.InvokeServer, CommF, "GetFruits", mirage)
+	if not ok or type(data) ~= "table" then return "unavailable" end
+	local names = {}
+	for _, fruit in pairs(data) do
+		if type(fruit) == "table" and fruit.OnSale then
+			table.insert(names, (tostring(fruit.Name):match("^([^%-]+)") or "?"))
+		end
+	end
+	return #names > 0 and table.concat(names, ", ") or "none"
+end
+
+local function RefreshStock()
+	if not CommF then return end
+	NormalLabel:Set("Stock: " .. StockText(false))
+	MirageLabel:Set("Mirage: " .. StockText(true))
+end
+
+MiscTab:CreateButton({ Name = "Refresh Stock", Callback = RefreshStock })
+
+task.spawn(function()
+	while true do
+		RefreshStock()
+		task.wait(60)
+	end
+end)
+
+local collected = {}
+
+local function NearestChest()
+	local root = GetRoot()
+	if not root then return end
+	local best, bestDistance
+	local function Check(obj)
+		local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+		if part and part.Transparency < 0.99 and (not collected[part] or os.clock() - collected[part] > 120) then
+			local distance = (part.Position - root.Position).Magnitude
+			if not best or distance < bestDistance then
+				best, bestDistance = part, distance
+			end
+		end
+	end
+	for _, obj in ipairs(CollectionService:GetTagged("Chest")) do Check(obj) end
+	local folder = workspace:FindFirstChild("ChestModels")
+	for _, obj in ipairs(folder and folder:GetChildren() or {}) do Check(obj) end
+	return best
+end
+
+task.spawn(function()
+	local seen, chasing = {}, false
+	while task.wait() do
+		if Config.AutoChest and GetRoot() then
+			local chest = NearestChest()
+			if chest then
+				Travel(chest.Position, function() return Config.AutoChest and chest.Parent ~= nil end)
+				local root = GetRoot()
+				if root and chest.Parent and firetouchinterest then
+					firetouchinterest(root, chest, 0)
+					firetouchinterest(root, chest, 1)
+				end
+				collected[chest] = os.clock() -- suivant sans attendre
+				if not Config.AutoChest then destination = nil end
+			else
+				local position, best = GetRoot().Position, nil
+				for _ = 1, 2 do
+					for _, name in ipairs(IslandNames) do
+						if not seen[name] and (not best or (Islands[Sea][name] - position).Magnitude < (Islands[Sea][best] - position).Magnitude) then
+							best = name
+						end
+					end
+					if best then break end
+					seen = {}
+				end
+				seen[best] = true
+				local target = Islands[Sea][best] + Vector3.new(0, 30, 0)
+				Travel(target, function() return Config.AutoChest and not NearestChest() end)
+				task.wait(0.5)
+				if not Config.AutoChest then destination = nil end
+			end
+		elseif destination and chasing then
+			destination = nil
+		end
+		chasing = Config.AutoChest
+	end
+end)
+
+-- Kill aura mobs
+local AuraTab = Window:CreateTab("Kill Aura", 4483362458)
+Toggle(AuraTab, "Kill Aura Mobs", "KillAuraMobs")
+Slider(AuraTab, "Range", "AuraRange", 25, 125)
+
+task.spawn(function()
+	while task.wait(0.15) do
+		local root = GetRoot()
+		local enemies = workspace:FindFirstChild("Enemies")
+		if Config.KillAuraMobs and root and enemies then
+			local hits, head = {}, nil
+			for _, mob in ipairs(enemies:GetChildren()) do
+				local humanoid = mob:FindFirstChildOfClass("Humanoid")
+				local part = mob:FindFirstChild("HumanoidRootPart")
+				if humanoid and part and humanoid.Health > 0 and (part.Position - root.Position).Magnitude <= Config.AuraRange then
+					head = head or mob:FindFirstChild("Head") or part
+					table.insert(hits, { mob, part })
+				end
+			end
+			if head then
+				pcall(function()
+					if not LocalPlayer.Character:FindFirstChildOfClass("Tool") then EquipMelee() end
+					local net = ReplicatedStorage.Modules.Net
+					net["RE/RegisterAttack"]:FireServer(0.4)
+					net["RE/RegisterHit"]:FireServer(head, hits)
+				end)
+			end
+		end
+	end
+end)
+
+-- Movement
+local MoveTab = Window:CreateTab("Movement", 4483362458)
+
+local function Humanoid()
+	return LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+end
+
+Toggle(MoveTab, "WalkSpeed", "WalkOn")
+Slider(MoveTab, "WalkSpeed Value", "WalkValue", 16, 200)
+Toggle(MoveTab, "JumpPower", "JumpOn", function(v)
+	if not v and Humanoid() then Humanoid().JumpPower = 50 end
+end)
+Slider(MoveTab, "JumpPower Value", "JumpValue", 50, 250)
+Toggle(MoveTab, "Walk on Water", "WaterWalk")
+Toggle(MoveTab, "Noclip", "Noclip")
+Toggle(MoveTab, "Infinite Jump", "InfiniteJump")
+
+RunService.Heartbeat:Connect(function(dt)
+	local root, humanoid = GetRoot(), Humanoid()
+	if not Config.WalkOn or destination or not root or not humanoid then return end
+	local extra = math.max(0, Config.WalkValue - 16)
+	root.CFrame = root.CFrame + humanoid.MoveDirection * extra * math.min(dt, 0.05)
+end)
+
+local water
+RunService.Stepped:Connect(function()
+	local root, humanoid = GetRoot(), Humanoid()
+	if not root or not humanoid then return end
+	if Config.JumpOn then
+		humanoid.UseJumpPower = true
+		humanoid.JumpPower = Config.JumpValue
+	end
+	if Config.Noclip then
+		for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+			if part:IsA("BasePart") then part.CanCollide = false end
+		end
+	end
+	if Config.WaterWalk and not destination and root.Position.Y > -16 and root.Position.Y < 14 then
+		if not water or not water.Parent then
+			water = Instance.new("Part")
+			water.Size = Vector3.new(48, 2, 48)
+			water.Anchored = true
+			water.Transparency = 1
+			water.Parent = workspace
+		end
+		water.Position = Vector3.new(root.Position.X, -1.3, root.Position.Z)
+	elseif water then
+		water:Destroy()
+		water = nil
+	end
+end)
+
+UserInputService.JumpRequest:Connect(function()
+	if Config.InfiniteJump and Humanoid() then
+		Humanoid():ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+end)
+
+-- Stats
+local StatsTab = Window:CreateTab("Stats", 4483362458)
+local StatList = {
+	{ "Melee", "StatMelee" }, { "Defense", "StatDefense" }, { "Sword", "StatSword" },
+	{ "Gun", "StatGun" }, { "Demon Fruit", "StatFruit" },
+}
+Toggle(StatsTab, "Auto Stats", "AutoStats")
+for _, stat in ipairs(StatList) do
+	Toggle(StatsTab, stat[1], stat[2])
+end
+Slider(StatsTab, "Points Per Add", "StatPoints", 1, 50)
+
+task.spawn(function()
+	while task.wait(0.5) do
+		if Config.AutoStats and CommF then
+			for _, stat in ipairs(StatList) do
+				if Config[stat[2]] then
+					pcall(CommF.InvokeServer, CommF, "AddPoint", stat[1], Config.StatPoints)
+				end
+			end
+		end
+	end
+end)
 
 task.spawn(function()
 	while Config.AutoJoinTeam and (not LocalPlayer.Team or LocalPlayer.Team.Name ~= Config.Team) do
@@ -463,8 +1447,9 @@ task.spawn(function()
 
 	while task.wait(0.5) do
 		local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if (Config.AutoFruitHop or Config.AutoGiftBoxes) and not hopping and root then
-			local fruits = FindFruits()
+		if (Config.AutoFruitHop or Config.AutoGiftBoxes or Config.AutoChimney) and not Config.AutoChest and not hopping and root then
+			local hunting = Config.AutoFruitHop and not Config.AutoChimney
+			local fruits = hunting and FindFruits() or {}
 			if #fruits > 0 then
 				Notify(#fruits .. " fruit(s) found")
 				SetStatus(#fruits .. " fruit(s) found")
@@ -482,11 +1467,24 @@ task.spawn(function()
 						task.wait(0.35)
 					end
 				end
-			else
+			elseif hunting then
 				Notify("No fruit found")
 			end
 
 			StoreFruits()
+
+			if Config.AutoChimney and os.clock() > nextDelivery then
+				local ok, err = pcall(Deliver)
+				if not ok then
+					destination = nil
+					SetStatus("Delivery error: " .. tostring(err))
+				end
+			end
+
+			if Config.AutoChimney and announced and not Config.AutoGiftBoxes then
+				local left = math.max(0, math.ceil(nextDelivery - os.clock()))
+				SetStatus(string.format("Chimneys again in %d:%02d", math.floor(left / 60), left % 60))
+			end
 
 			while Config.AutoGiftBoxes do
 				local box = NextBox()
@@ -495,13 +1493,13 @@ task.spawn(function()
 			end
 			destination = nil
 
-			for i = Config.WaitBeforeHop, 1, -1 do
+			for i = hunting and Config.WaitBeforeHop or 0, 1, -1 do
 				if not Config.AutoFruitHop or hopping then break end
 				SetStatus("Next hop in " .. i .. "s")
 				task.wait(1)
 			end
 
-			if Config.AutoFruitHop and not hopping then
+			if Config.AutoFruitHop and not Config.AutoChimney and not hopping then
 				StoreFruits()
 				Hop()
 			end
